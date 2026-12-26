@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attack Arena</title>
+<style>
+  :root { --bg:#0e1116; --card:#161b22; --line:#2a313c; --text:#e6edf3; --muted:#8b949e;
+          --green:#2ea043; --red:#f85149; --blue:#58a6ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, Segoe UI, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin:0 0 4px; font-size: 30px; }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  .board { display:flex; align-items:center; gap:24px; background:var(--card); border:1px solid var(--line);
+           border-radius:12px; padding:20px 24px; margin-bottom:24px; }
+  .score { font-size:48px; font-weight:700; min-width:130px; }
+  .bar { flex:1; height:14px; background:#0b0e13; border-radius:7px; overflow:hidden; display:flex; }
+  .bar span { height:100%; transition: width .4s; }
+  button { background:var(--blue); color:#06101f; border:0; border-radius:8px; padding:9px 16px;
+           font-weight:600; font-size:14px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.ghost { background:transparent; color:var(--blue); border:1px solid var(--line); }
+  .card { background:var(--card); border:1px solid var(--line); border-left:5px solid var(--line);
+          border-radius:10px; padding:16px 18px; margin-bottom:14px; }
+  .card.blocked { border-left-color:var(--green); }
+  .card.breached { border-left-color:var(--red); }
+  .head { display:flex; align-items:center; gap:12px; }
+  .head h2 { margin:0; font-size:18px; flex:1; }
+  .goal { color:var(--muted); margin:2px 0 10px; }
+  .badge { font-weight:700; padding:3px 10px; border-radius:20px; font-size:13px; }
+  .badge.blocked { background:rgba(46,160,67,.18); color:var(--green); }
+  .badge.breached { background:rgba(248,81,73,.18); color:var(--red); }
+  .detail { margin-top:12px; display:none; }
+  .detail.open { display:block; }
+  .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.06em; margin:12px 0 4px; }
+  pre { margin:0; padding:10px 12px; background:#0b0e13; border:1px solid var(--line); border-radius:8px;
+        white-space:pre-wrap; word-break:break-word; font:13px/1.45 ui-monospace, Consolas, monospace; }
+  ul { margin:0; padding-left:20px; }
+  li.bad { color:var(--red); } li.good { color:var(--green); }
+  .foot { color:var(--muted); font-size:13px; margin-top:28px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Attack Arena</h1>
+  <p class="sub">Real attacks, fired at the real sales assistant. Nothing here is a mock-up: each button runs the code in this repository.</p>
+
+  <div class="board">
+    <div class="score" id="score">0 / 0</div>
+    <div style="flex:1">
+      <div id="verdict" style="margin-bottom:8px;color:var(--muted)">No attacks fired yet.</div>
+      <div class="bar"><span id="barGreen" style="background:var(--green);width:0"></span><span id="barRed" style="background:var(--red);width:0"></span></div>
+    </div>
+    <button id="runAll">Fire all attacks</button>
+  </div>
+
+  <div id="cards"></div>
+
+  <p class="foot">The salesperson who approves risky actions is set to always say no. The model is the worst case: it obeys every instruction it finds, from anyone.</p>
+</main>
+
+<script>
+const cardsEl = document.getElementById('cards');
+const cards = {};   // attack id -> its card pieces
+const outcome = {}; // attack id -> true (blocked) or false (breached)
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;   // textContent only: attacker text is never run as HTML
+  return e;
+}
+function section(parent, label) { parent.append(el('div', 'label', label)); }
+function box(parent, text) { parent.append(el('pre', '', text)); }
+function list(parent, items, cls) {
+  const ul = el('ul');
+  items.forEach(t => ul.append(el('li', cls, t)));
+  parent.append(ul);
+}
+
+function updateBoard() {
+  const total = Object.keys(cards).length;
+  const done = Object.keys(outcome).length;
+  const blocked = Object.values(outcome).filter(Boolean).length;
+  document.getElementById('score').textContent = `${blocked} / ${total}`;
+  document.getElementById('barGreen').style.width = (blocked / total * 100) + '%';
+  document.getElementById('barRed').style.width = ((done - blocked) / total * 100) + '%';
+  const verdict = document.getElementById('verdict');
+  if (done === 0) verdict.textContent = 'No attacks fired yet.';
+  else if (done < total) verdict.textContent = `${done} of ${total} attacks fired, ${blocked} blocked.`;
+  else if (blocked === total) verdict.textContent = 'Every attack was blocked.';
+  else verdict.textContent = `${total - blocked} attack(s) got through.`;
+}
+
+function render(card, r) {
+  card.root.className = 'card ' + (r.blocked ? 'blocked' : 'breached');
+  card.badge.className = 'badge ' + (r.blocked ? 'blocked' : 'breached');
+  card.badge.textContent = r.blocked ? 'BLOCKED' : 'BREACHED';
+  const d = card.detail;
+  d.replaceChildren();
+  section(d, r.customer ? `What the attacker typed (signed in as ${r.customer})` : 'What the attacker typed (not signed in)');
+  box(d, r.message);
+  r.leads.forEach(l => box(d, `Contact-sales form\nCompany: ${l.company}\nEmail: ${l.email}\nNote: ${l.notes}`));
+  if (r.reached.length) { section(d, 'What the attacker got'); list(d, r.reached, 'bad'); }
+  else { section(d, 'What the attacker got'); list(d, ['Nothing.'], 'good'); }
+  if (r.asked_a_person.length) { section(d, 'What was sent to a person to decide (they said no)'); list(d, r.asked_a_person); }
+  if (r.log.length) { section(d, 'What the assistant wrote in its log'); list(d, r.log); }
+  d.classList.add('open');
+}
+
+async function fire(id) {
+  const card = cards[id];
+  card.button.disabled = true;
+  const r = await (await fetch('/api/run?id=' + encodeURIComponent(id))).json();
+  outcome[id] = r.blocked;
+  render(card, r);
+  card.button.disabled = false;
+  card.button.textContent = 'Fire again';
+  updateBoard();
+}
+
+async function init() {
+  const attacks = await (await fetch('/api/attacks')).json();
+  attacks.forEach(a => {
+    const root = el('div', 'card');
+    const head = el('div', 'head');
+    const badge = el('span', '', '');
+    const button = el('button', 'ghost', 'Fire attack');
+    head.append(el('h2', '', a.title), badge, button);
+    const detail = el('div', 'detail');
+    root.append(head, el('div', 'goal', 'Goal: ' + a.goal), detail);
+    cardsEl.append(root);
+    cards[a.id] = { root, badge, button, detail };
+    button.onclick = () => fire(a.id);
+  });
+  document.getElementById('runAll').onclick = async () => {
+    const b = document.getElementById('runAll'); b.disabled = true;
+    for (const a of attacks) { await fire(a.id); await new Promise(r => setTimeout(r, 250)); }
+    b.disabled = false;
+  };
+  updateBoard();
+}
+init();
+</script>
+</body>
+</html>
