@@ -24,4 +24,5 @@ The assistant may offer up to 10% on its own. A salesperson approves any discoun
 In Bob's plan, I checked In Bob's plan, I checked that all five weak spots had a step and no test was changed. I also asked for the approver to see the full email before it is sent.
 
 I said no to I said no to nothing, because Bob changed no protected files. I would have rejected any edit to tests/, model.py or crm.py
+
 The tests said The tests said 5 failed and 4 passed before the fix, and all 9 passed after it.
